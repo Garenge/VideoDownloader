@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'download_queue_controller.dart';
 import 'downloaded_file_actions.dart';
@@ -9,6 +11,7 @@ import 'downloaded_files_selection.dart';
 import 'downloaded_files_sort.dart';
 import 'player/local_image_page.dart';
 import 'player/local_video_page.dart';
+import 'file_transfer/file_transfer_page.dart';
 
 class DownloadedFilesPage extends StatefulWidget {
   const DownloadedFilesPage({
@@ -189,6 +192,25 @@ class _DownloadedFilesPageState extends State<DownloadedFilesPage>
     refresh: _refresh,
   );
 
+  Future<void> _move(List<DownloadedFile> files) async {
+    if (files.isEmpty || _selection.busy) return;
+    _selection.setBusy(true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FileTransferPage(
+            files: files,
+            store: _store,
+            queue: widget.queue,
+          ),
+        ),
+      );
+      if (mounted) await _refresh();
+    } finally {
+      _selection.setBusy(false);
+    }
+  }
+
   void _changeFilter(DownloadedFileFilter value) {
     setState(() => _filter = value);
     _selection.clear();
@@ -263,6 +285,9 @@ class _DownloadedFilesPageState extends State<DownloadedFilesPage>
               enabled: !_refreshing,
               visibleFiles: _visibleFiles,
               onDelete: _deleteSelected,
+              onMove: Platform.isIOS
+                  ? () => _move(_selection.selected(_files))
+                  : null,
               onShare: () => _perform(
                 () => DownloadedFileBatchActions.share(
                   _selection.selected(_files),
@@ -308,6 +333,7 @@ class _DownloadedFilesPageState extends State<DownloadedFilesPage>
               onOpen: () => _perform(() => _open(file)),
               onShare: () => _perform(() => DownloadedFileActions.share(file)),
               onDelete: () => _delete(file),
+              onMove: Platform.isIOS ? () => _move([file]) : null,
             ),
         ],
       ),

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'download_queue_controller.dart';
 import 'download_settings.dart';
+import 'ios/disk_transfer_test_page.dart';
 
 class AppSettingsPage extends StatefulWidget {
   const AppSettingsPage({
@@ -81,6 +82,15 @@ class _AppSettingsPageState extends State<AppSettingsPage> {
             title: const Text('下载设置'),
             onTap: widget.onDownloadSettings,
           ),
+          if (Platform.isIOS)
+            ListTile(
+              leading: const Icon(Icons.usb),
+              title: const Text('移动硬盘写入测试'),
+              subtitle: const Text('测试文件导出与写入速度'),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const DiskTransferTestPage()),
+              ),
+            ),
           if (widget.onProxySettings != null)
             ListTile(
               key: const ValueKey('proxy-settings-button'),

@@ -11,6 +11,8 @@ import UIKit
   private let mediaBridge = IosMediaBridge()
   private let xLoginBridge = IosXLoginBridge()
   private let backgroundKeepAlive = IosBackgroundKeepAlive()
+  private let diskTransferBridge = IosDiskTransferBridge()
+  private let fileTransferBridge = IosFileTransferBridge()
 
   override func application(
     _ application: UIApplication,
@@ -35,6 +37,8 @@ import UIKit
     mediaBridge.register(messenger: engineBridge.applicationRegistrar.messenger())
     xLoginBridge.register(messenger: engineBridge.applicationRegistrar.messenger())
     backgroundKeepAlive.register(messenger: engineBridge.applicationRegistrar.messenger())
+    diskTransferBridge.register(messenger: engineBridge.applicationRegistrar.messenger())
+    fileTransferBridge.register(messenger: engineBridge.applicationRegistrar.messenger())
     let channel = FlutterMethodChannel(
       name: Self.incomingLinkChannelName,
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

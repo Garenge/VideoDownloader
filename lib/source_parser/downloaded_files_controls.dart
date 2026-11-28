@@ -54,6 +54,7 @@ class DownloadedFilesSelectionBar extends StatelessWidget {
     required this.onDelete,
     required this.onShare,
     this.enabled = true,
+    this.onMove,
   });
 
   final DownloadedFilesSelection selection;
@@ -61,6 +62,7 @@ class DownloadedFilesSelectionBar extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onShare;
   final bool enabled;
+  final VoidCallback? onMove;
   bool get _blocked => selection.busy || !enabled;
 
   @override
@@ -95,6 +97,12 @@ class DownloadedFilesSelectionBar extends StatelessWidget {
             icon: const Icon(Icons.delete_outline),
             label: const Text('批量删除'),
           ),
+          if (onMove != null)
+            TextButton.icon(
+              onPressed: _enabled ? onMove : null,
+              icon: const Icon(Icons.drive_file_move_outline),
+              label: const Text('移动到硬盘'),
+            ),
           if (selection.busy) const Text('处理中…'),
         ],
       ),

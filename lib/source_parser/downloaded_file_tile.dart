@@ -12,6 +12,7 @@ class DownloadedFileTile extends StatelessWidget {
     this.selecting = false,
     this.selected = false,
     this.onToggle,
+    this.onMove,
   });
   final DownloadedFile file;
   final VoidCallback onOpen;
@@ -20,6 +21,7 @@ class DownloadedFileTile extends StatelessWidget {
   final bool selecting;
   final bool selected;
   final VoidCallback? onToggle;
+  final VoidCallback? onMove;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -43,13 +45,24 @@ class DownloadedFileTile extends StatelessWidget {
           ? null
           : PopupMenuButton<String>(
               tooltip: '文件操作',
-              onSelected: (value) => value == 'share' ? onShare() : onDelete(),
+              onSelected: (value) {
+                switch (value) {
+                  case 'share':
+                    onShare();
+                  case 'move':
+                    onMove?.call();
+                  case 'delete':
+                    onDelete();
+                }
+              },
               itemBuilder: (_) => [
                 PopupMenuItem(
                   value: 'share',
                   child: Text(Platform.isIOS ? '分享或导出' : '用系统应用打开'),
                 ),
                 const PopupMenuItem(value: 'delete', child: Text('删除文件')),
+                if (onMove != null)
+                  const PopupMenuItem(value: 'move', child: Text('移动到硬盘')),
               ],
             ),
     ),
