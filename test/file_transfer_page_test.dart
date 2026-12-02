@@ -9,6 +9,29 @@ import 'package:videodownloader/source_parser/file_transfer/file_transfer_page.d
 import 'file_transfer_test_support.dart';
 
 void main() {
+  testWidgets('selection mode keeps the file thumbnail visible', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DownloadedFileTile(
+            file: DownloadedFile('/Documents/photo.jpg', 4, DateTime(2026)),
+            selecting: true,
+            selected: false,
+            onToggle: () {},
+            onOpen: () {},
+            onShare: () {},
+            onDelete: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(Checkbox), findsOneWidget);
+  });
+
   testWidgets('move menu opens the transfer action without deleting', (
     tester,
   ) async {

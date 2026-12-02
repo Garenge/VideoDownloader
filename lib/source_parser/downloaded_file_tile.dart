@@ -28,9 +28,15 @@ class DownloadedFileTile extends StatelessWidget {
     child: ListTile(
       key: ValueKey(file.path),
       leading: selecting
-          ? Checkbox(
-              value: selected,
-              onChanged: onToggle == null ? null : (_) => onToggle!(),
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _thumbnail(),
+                Checkbox(
+                  value: selected,
+                  onChanged: onToggle == null ? null : (_) => onToggle!(),
+                ),
+              ],
             )
           : _thumbnail(),
       title: Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
