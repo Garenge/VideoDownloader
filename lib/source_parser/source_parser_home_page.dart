@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'app_settings_page.dart';
 import 'download_tasks_page.dart';
+import 'download_task_preview.dart';
 import 'download_history_store.dart';
 import 'download_enqueue_result.dart';
 import 'incoming_link_bridge.dart';
@@ -1652,8 +1653,8 @@ class _SourceParserHomePageState extends State<SourceParserHomePage>
               _downloadQueueController!,
               _mediaConversionController!,
             ]),
-            queueBuilder: (_) => _buildDownloadQueue(),
-            historyBuilder: (_) => _buildDownloadHistory(),
+            queueBuilder: _buildDownloadQueue,
+            historyBuilder: _buildDownloadHistory,
             conversionBuilder: Platform.isIOS
                 ? null
                 : (_) => _buildConversionQueue(),
@@ -1665,7 +1666,7 @@ class _SourceParserHomePageState extends State<SourceParserHomePage>
     }
   }
 
-  Widget _buildDownloadQueue() {
+  Widget _buildDownloadQueue(BuildContext context) {
     final controller = _downloadQueueController!;
     return DownloadQueuePanel(
       tasks: controller.tasks,
@@ -1675,10 +1676,11 @@ class _SourceParserHomePageState extends State<SourceParserHomePage>
       onCopyLogs: _handleCopyTaskLogs,
       onRemove: controller.removeTask,
       onClearFinished: controller.clearFinishedTasks,
+      onOpen: (task) => openDownloadTaskPreview(context, task.filePath!),
     );
   }
 
-  Widget _buildDownloadHistory() {
+  Widget _buildDownloadHistory(BuildContext context) {
     final controller = _downloadQueueController!;
     return DownloadHistoryPanel(
       records: controller.history,
@@ -1687,6 +1689,7 @@ class _SourceParserHomePageState extends State<SourceParserHomePage>
       onClear: controller.clearHistory,
       canConvertToMp4: !Platform.isIOS,
       onRemove: _handleRemoveHistory,
+      onOpen: (record) => openDownloadTaskPreview(context, record.filePath),
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'download_history_store.dart';
 import 'download_queue_controller.dart';
 import 'download_settings.dart';
+import 'download_task_filter.dart';
 
 bool get _isIos => defaultTargetPlatform == TargetPlatform.iOS;
 String get _exportTooltip => _isIos ? '分享或存储文件' : '打开所在文件夹';
@@ -174,6 +175,7 @@ class DownloadQueuePanel extends StatelessWidget {
     required this.onCopyLogs,
     this.onRemove,
     this.onClearFinished,
+    this.onOpen,
   });
 
   final List<DownloadTask> tasks;
@@ -183,9 +185,15 @@ class DownloadQueuePanel extends StatelessWidget {
   final ValueChanged<DownloadTask> onCopyLogs;
   final ValueChanged<DownloadTask>? onRemove;
   final VoidCallback? onClearFinished;
+  final ValueChanged<DownloadTask>? onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => DownloadTaskFilter(
+    tasks: tasks,
+    builder: (context, visibleTasks) => _buildPanel(context, visibleTasks),
+  );
+
+  Widget _buildPanel(BuildContext context, List<DownloadTask> visibleTasks) {
     return DecoratedBox(
       decoration: _panelDecoration(context),
       child: Padding(
@@ -213,7 +221,12 @@ class DownloadQueuePanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
-            for (final task in tasks) ...[
+            if (visibleTasks.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: Text('暂无符合条件的下载任务')),
+              ),
+            for (final task in visibleTasks) ...[
               _DownloadTaskTile(
                 task: task,
                 onCancel: () => onCancel(task),
@@ -221,8 +234,9 @@ class DownloadQueuePanel extends StatelessWidget {
                 onOpenFolder: () => onOpenFolder(task),
                 onCopyLogs: () => onCopyLogs(task),
                 onRemove: onRemove == null ? null : () => onRemove!(task),
+                onOpen: onOpen == null ? null : () => onOpen!(task),
               ),
-              if (task != tasks.last) const Divider(height: 14),
+              if (task != visibleTasks.last) const Divider(height: 14),
             ],
           ],
         ),
@@ -240,9 +254,11 @@ class DownloadHistoryPanel extends StatelessWidget {
     required this.onClear,
     this.canConvertToMp4 = true,
     this.onRemove,
+    this.onOpen,
   });
 
   final List<DownloadHistoryRecord> records;
+  final ValueChanged<DownloadHistoryRecord>? onOpen;
   final ValueChanged<DownloadHistoryRecord> onOpenFolder;
   final ValueChanged<DownloadHistoryRecord> onConvertToMp4;
   final VoidCallback onClear;
@@ -283,6 +299,7 @@ class DownloadHistoryPanel extends StatelessWidget {
                 record: record,
                 onOpenFolder: () => onOpenFolder(record),
                 onRemove: onRemove == null ? null : () => onRemove!(record),
+                onOpen: onOpen == null ? null : () => onOpen!(record),
                 onConvertToMp4: canConvertToMp4 && record.isM3u8
                     ? () => onConvertToMp4(record)
                     : null,
@@ -302,9 +319,11 @@ class _DownloadHistoryTile extends StatelessWidget {
     required this.onOpenFolder,
     this.onConvertToMp4,
     this.onRemove,
+    this.onOpen,
   });
 
   final DownloadHistoryRecord record;
+  final VoidCallback? onOpen;
   final VoidCallback onOpenFolder;
   final VoidCallback? onConvertToMp4;
   final VoidCallback? onRemove;
@@ -316,8 +335,16 @@ class _DownloadHistoryTile extends StatelessWidget {
       children: [
         _DownloadStatusIcon(status: DownloadStatus.completed),
         const SizedBox(width: 12),
-        Expanded(child: _buildRecordContent(context)),
+        Expanded(
+          child: InkWell(onTap: onOpen, child: _buildRecordContent(context)),
+        ),
         const SizedBox(width: 8),
+        if (onOpen != null)
+          IconButton(
+            onPressed: onOpen,
+            tooltip: '播放或预览',
+            icon: const Icon(Icons.preview_outlined),
+          ),
         if (onConvertToMp4 != null)
           IconButton(
             onPressed: onConvertToMp4,
@@ -387,9 +414,11 @@ class _DownloadTaskTile extends StatelessWidget {
     required this.onOpenFolder,
     required this.onCopyLogs,
     this.onRemove,
+    this.onOpen,
   });
 
   final DownloadTask task;
+  final VoidCallback? onOpen;
   final VoidCallback onCancel;
   final VoidCallback onRetry;
   final VoidCallback onOpenFolder;
@@ -420,7 +449,12 @@ class _DownloadTaskTile extends StatelessWidget {
         children: [
           _DownloadStatusIcon(status: task.status),
           const SizedBox(width: 12),
-          Expanded(child: _buildTaskContent(context)),
+          Expanded(
+            child: InkWell(
+              onTap: canOpenFolder ? onOpen : null,
+              child: _buildTaskContent(context),
+            ),
+          ),
           const SizedBox(width: 12),
           SizedBox(
             width: 88,
@@ -429,6 +463,12 @@ class _DownloadTaskTile extends StatelessWidget {
               runSpacing: 4,
               alignment: WrapAlignment.end,
               children: [
+                if (canOpenFolder && onOpen != null)
+                  _TaskActionButton(
+                    onPressed: onOpen!,
+                    tooltip: '播放或预览',
+                    icon: Icons.preview_outlined,
+                  ),
                 if (onRemove != null)
                   _TaskActionButton(
                     onPressed: onRemove!,
