@@ -22,9 +22,9 @@ class IosXVideoResolver {
 
   Future<List<SourceResource>> resolve(http.Client client, Uri page) async {
     try {
-      final sessionUrls = await _sessionResolver(page);
+      final sessionUrls = await _resolveSessionUrls(page);
       if (sessionUrls == null) {
-        return await _publicResolver.resolve(client, page);
+        return await _resolvePublicMedia(client, page);
       }
       final urls = sessionUrls
           .where((url) => xMediaType(url) != null)
@@ -60,6 +60,47 @@ class IosXVideoResolver {
         '解析失败 $detail\n$stack',
       );
       throw SourceParserException(parseFailureMessage(error));
+    }
+  }
+
+  Future<List<String>?> _resolveSessionUrls(Uri page) async {
+    try {
+      return await _sessionResolver(page);
+    } on PlatformException catch (error) {
+      if (error.code != 'x_media_unavailable') rethrow;
+      debugPrint(
+        'lib/source_parser/ios/ios_x_video_resolver.dart#_resolveSessionUrls: '
+        '网页会话未提取到媒体，尝试公开接口 code=${error.code} '
+        'message=${error.message} details=${error.details}',
+      );
+      return null;
+    }
+  }
+
+  Future<List<SourceResource>> _resolvePublicMedia(
+    http.Client client,
+    Uri page,
+  ) async {
+    final timer = Stopwatch()..start();
+    const label =
+        'lib/source_parser/ios/ios_x_video_resolver.dart#_resolvePublicMedia';
+    debugPrint('$label: 公开接口回退开始');
+    try {
+      final resources = await _publicResolver.resolve(client, page);
+      final images = resources
+          .where((item) => item.type == SourceResourceType.image)
+          .length;
+      debugPrint(
+        '$label: 公开接口回退成功 images=$images videos=${resources.length - images} '
+        'elapsedMs=${timer.elapsedMilliseconds}',
+      );
+      return resources;
+    } on Object catch (error) {
+      debugPrint(
+        '$label: 公开接口回退失败 errorType=${error.runtimeType} '
+        'elapsedMs=${timer.elapsedMilliseconds}',
+      );
+      rethrow;
     }
   }
 }

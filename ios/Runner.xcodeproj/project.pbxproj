@@ -34,6 +34,9 @@
 		A15F0035A15F0035A15F0035 /* MediaTestFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15F0005A15F0005A15F0005 /* MediaTestFixtures.swift */; };
 		A16F0016A16F0016A16F0016 /* IosXSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0006A16F0006A16F0006 /* IosXSession.swift */; };
 		A16F0017A16F0017A16F0017 /* IosXMediaScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0007A16F0007A16F0007 /* IosXMediaScript.swift */; };
+		A16F0021A16F0021A16F0021 /* IosXMediaDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0020A16F0020A16F0020 /* IosXMediaDiagnostics.swift */; };
+		A16F0023A16F0023A16F0023 /* IosXMediaItemDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0022A16F0022A16F0022 /* IosXMediaItemDiagnostics.swift */; };
+		A16F0025A16F0025A16F0025 /* IosXScriptReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0024A16F0024A16F0024 /* IosXScriptReader.swift */; };
 		A16F0018A16F0018A16F0018 /* IosXBrowserController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0008A16F0008A16F0008 /* IosXBrowserController.swift */; };
 		A16F0019A16F0019A16F0019 /* IosXLoginBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0009A16F0009A16F0009 /* IosXLoginBridge.swift */; };
 		A16F0030A16F0030A16F0030 /* IosXSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16F0000A16F0000A16F0000 /* IosXSessionTests.swift */; };
@@ -123,6 +126,9 @@
 		A16F0000A16F0000A16F0000 /* IosXSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXSessionTests.swift; sourceTree = "<group>"; };
 		A16F0006A16F0006A16F0006 /* IosXSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXSession.swift; sourceTree = "<group>"; };
 		A16F0007A16F0007A16F0007 /* IosXMediaScript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXMediaScript.swift; sourceTree = "<group>"; };
+		A16F0020A16F0020A16F0020 /* IosXMediaDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXMediaDiagnostics.swift; sourceTree = "<group>"; };
+		A16F0022A16F0022A16F0022 /* IosXMediaItemDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXMediaItemDiagnostics.swift; sourceTree = "<group>"; };
+		A16F0024A16F0024A16F0024 /* IosXScriptReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXScriptReader.swift; sourceTree = "<group>"; };
 		A16F0008A16F0008A16F0008 /* IosXBrowserController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXBrowserController.swift; sourceTree = "<group>"; };
 		A16F0009A16F0009A16F0009 /* IosXLoginBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosXLoginBridge.swift; sourceTree = "<group>"; };
 		A17F0000A17F0000A17F0000 /* IosFilePreviewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IosFilePreviewer.swift; sourceTree = "<group>"; };
@@ -252,6 +258,9 @@
 				A16F0009A16F0009A16F0009 /* IosXLoginBridge.swift */,
 				A16F0008A16F0008A16F0008 /* IosXBrowserController.swift */,
 				A16F0007A16F0007A16F0007 /* IosXMediaScript.swift */,
+				A16F0020A16F0020A16F0020 /* IosXMediaDiagnostics.swift */,
+				A16F0022A16F0022A16F0022 /* IosXMediaItemDiagnostics.swift */,
+				A16F0024A16F0024A16F0024 /* IosXScriptReader.swift */,
 				A16F0006A16F0006A16F0006 /* IosXSession.swift */,
 				B18F0000B18F0000B18F0000 /* IosBackgroundKeepAlive.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
@@ -517,6 +526,9 @@
 				A16F0019A16F0019A16F0019 /* IosXLoginBridge.swift in Sources */,
 				A16F0018A16F0018A16F0018 /* IosXBrowserController.swift in Sources */,
 				A16F0017A16F0017A16F0017 /* IosXMediaScript.swift in Sources */,
+				A16F0021A16F0021A16F0021 /* IosXMediaDiagnostics.swift in Sources */,
+				A16F0023A16F0023A16F0023 /* IosXMediaItemDiagnostics.swift in Sources */,
+				A16F0025A16F0025A16F0025 /* IosXScriptReader.swift in Sources */,
 				A16F0016A16F0016A16F0016 /* IosXSession.swift in Sources */,
 				B18F0010B18F0010B18F0010 /* IosBackgroundKeepAlive.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../source_resource.dart';
@@ -41,6 +42,10 @@ class XPublicVideoResolver {
           headers: const {'User-Agent': 'Googlebot'},
         )
         .timeout(_requestTimeout);
+    debugPrint(
+      'lib/source_parser/ios/x_public_video_resolver.dart#resolve: '
+      '公开接口已响应 status=${response.statusCode} bodyBytes=${response.bodyBytes.length}',
+    );
     if (response.statusCode == 429) {
       throw const SourceParserException('X 请求过于频繁，请稍后重试');
     }

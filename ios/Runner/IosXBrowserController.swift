@@ -13,8 +13,12 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
   private let message = UILabel()
   private let target: URL
   private var receivedTweet = false
+  private var receivedMedia = false
   private var pageLoaded = false
   private var loadStartedAt = Date()
+  private var lastMediaStage = "idle"
+  private var scriptReady = false
+  private var diagnosticMessages = 0
 
   init(session: IosXSession, target: URL, statusID: String?, completion: @escaping FlutterResult) {
     self.session = session
@@ -43,6 +47,7 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
   }
 
   private func configureWebView() {
+    IosXMediaDiagnostics.logBuild()
     let config = WKWebViewConfiguration()
     config.websiteDataStore = session.store
     // X redirects the default embedded-browser agent to x-safari-https before loading the page.
@@ -80,7 +85,10 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
   private func loadPage(cachePolicy: URLRequest.CachePolicy) {
     loadStartedAt = Date()
     receivedTweet = false
+    receivedMedia = false
     pageLoaded = false
+    scriptReady = false
+    diagnosticMessages = 0
     message.text = statusID == nil
       ? "请在 X 官方网页完成登录，登录成功后自动返回。登录状态仅保存在本机。"
       : "正在加载帖子网页，使用本机 X 登录状态…"
@@ -94,19 +102,38 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
     timeout = Timer.scheduledTimer(withTimeInterval: 40, repeats: false) { [weak self] _ in
       guard let self else { return }
       if self.statusID != nil {
+        self.logMediaTimeout()
         self.finish(FlutterError(
           code: "x_media_unavailable",
-          message: self.receivedTweet
-            ? "已收到帖子数据，但未找到可下载的图片或 MP4；帖子可能限制访问或没有可用媒体。"
-            : self.pageLoaded
-              ? "帖子网页已加载，但未收到目标媒体数据，请确认网页是否显示该帖子。"
-              : "帖子网页未完成加载，请重试。",
-          details: nil
+          message: self.mediaFailureMessage(),
+          details: [
+            "receivedTweet": self.receivedTweet, "receivedMedia": self.receivedMedia,
+            "pageLoaded": self.pageLoaded,
+            "lastStage": self.lastMediaStage,
+            "scriptReady": self.scriptReady, "diagnosticMessages": self.diagnosticMessages,
+          ]
         ))
       } else if self.webView.isLoading {
         self.message.text = "X 登录网页加载较慢，请检查网络或代理，然后点击重试。"
       }
     }
+  }
+
+  private func logMediaTimeout() {
+    let elapsed = Int(Date().timeIntervalSince(loadStartedAt) * 1000)
+    print("ios/Runner/IosXBrowserController.swift#logMediaTimeout: elapsedMs=\(elapsed) lastStage=\(lastMediaStage) receivedTweet=\(receivedTweet) receivedMedia=\(receivedMedia) pageLoaded=\(pageLoaded) scriptReady=\(scriptReady) diagnosticMessages=\(diagnosticMessages)")
+  }
+
+  private func mediaFailureMessage() -> String {
+    if receivedMedia {
+      return "已收到目标帖子的媒体条目，但未提取到可下载的图片或 MP4 地址，将尝试公开接口。"
+    }
+    if receivedTweet {
+      return "已匹配到目标帖子，但未收到可用的媒体条目，将尝试公开接口。"
+    }
+    return pageLoaded
+      ? "帖子网页已加载，但未收到目标媒体数据，将尝试公开接口。"
+      : "帖子网页未完成加载，将尝试公开接口。"
   }
 
   @objc private func close() {
@@ -130,11 +157,31 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
           IosXSession.isXDomain(host),
           let body = message.body as? [String: Any]
     else { return }
-    if let phase = body["phase"] as? String { updateMediaPhase(phase) }
+    if let details = body["diagnostic"] as? [String: Any] {
+      logScriptDiagnostic(details)
+      return
+    }
+    if let phase = body["phase"] as? String { updateMediaPhase(phase, details: body) }
     guard let urls = body["urls"] as? [String] else { return }
     var seen = Set<String>()
     let valid = urls.filter { Self.isMediaURL($0) && seen.insert($0).inserted }
+    logMediaResult(received: urls.count, accepted: valid.count)
     if !valid.isEmpty { finish(valid) }
+  }
+
+  private func logScriptDiagnostic(_ details: [String: Any]) {
+    diagnosticMessages += 1
+    if let event = details["event"] as? String,
+       event.range(of: "^[a-z_]{1,40}$", options: .regularExpression) != nil {
+      lastMediaStage = event
+    }
+    IosXMediaDiagnostics.log(
+      details, elapsedMs: Int(Date().timeIntervalSince(loadStartedAt) * 1000)
+    )
+  }
+
+  private func logMediaResult(received: Int, accepted: Int) {
+    print("ios/Runner/IosXBrowserController.swift#logMediaResult: received=\(received) accepted=\(accepted) rejectedOrDuplicate=\(received - accepted)")
   }
 
   static func isMediaURL(_ value: String) -> Bool {
@@ -146,17 +193,36 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
       && url.path.lowercased().hasSuffix(".mp4")
   }
 
-  private func updateMediaPhase(_ phase: String) {
+  private func updateMediaPhase(_ phase: String, details: [String: Any]) {
     logLoadPhase(phase)
     if phase == "observer_ready" {
+      scriptReady = true
+      logScriptRevision(details["revision"] as? String)
       message.text = "已启动图片和视频提取，正在等待帖子数据…"
     } else if phase == "tweet_received" {
       receivedTweet = true
-      message.text = "已收到帖子数据，正在提取图片和视频地址…"
+      let mediaCount = details["mediaCount"] as? Int ?? 0
+      let downloadableCount = details["downloadableCount"] as? Int ?? 0
+      receivedMedia = receivedMedia || mediaCount > 0
+      logMediaCounts(mediaCount, downloadableCount)
+      message.text = receivedMedia
+        ? "已收到媒体条目，正在检查可下载的图片和 MP4 地址…"
+        : "已匹配到帖子，正在等待完整的图片和视频数据…"
     }
   }
 
+  private func logScriptRevision(_ revision: String?) {
+    let expected = IosXMediaDiagnostics.revision
+    let actual = revision == expected ? expected : "missing_or_mismatched"
+    print("ios/Runner/IosXBrowserController.swift#logScriptRevision: expected=\(expected) actual=\(actual) diagnosticMessages=\(diagnosticMessages)")
+  }
+
+  private func logMediaCounts(_ mediaCount: Int, _ downloadableCount: Int) {
+    print("ios/Runner/IosXBrowserController.swift#logMediaCounts: mediaCount=\(mediaCount) downloadableCount=\(downloadableCount)")
+  }
+
   private func logLoadPhase(_ phase: String) {
+    lastMediaStage = phase
     let elapsed = Int(Date().timeIntervalSince(loadStartedAt) * 1000)
     print("ios/Runner/IosXBrowserController.swift#logLoadPhase: phase=\(phase) elapsedMs=\(elapsed)")
   }
@@ -172,7 +238,7 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     pageLoaded = true
     logLoadPhase("page_loaded")
-    print("ios/Runner/IosXBrowserController.swift#didFinish: receivedTweet=\(receivedTweet)")
+    print("ios/Runner/IosXBrowserController.swift#didFinish: receivedTweet=\(receivedTweet) scriptReady=\(scriptReady) diagnosticMessages=\(diagnosticMessages)")
     if statusID != nil && !receivedTweet {
       message.text = "帖子网页已加载，正在等待媒体数据；可在下方确认帖子内容。"
     }

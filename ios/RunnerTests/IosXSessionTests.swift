@@ -4,6 +4,49 @@ import XCTest
 @testable import Runner
 
 final class IosXSessionTests: XCTestCase {
+  func testAppDisablesFlutterDefaultRoutingForCustomShareIntake() {
+    XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "FlutterDeepLinkingEnabled") as? Bool, false)
+  }
+
+  func testDiagnosticRevisionIsReportedBeforeObserverReady() throws {
+    let context = try makeMediaContext()
+    XCTAssertEqual(context.evaluateScript(
+      "received[0].diagnostic.event"
+    )?.toString(), "script_boot")
+    XCTAssertEqual(context.evaluateScript(
+      "received[0].diagnostic.revision"
+    )?.toString(), IosXMediaDiagnostics.revision)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.phase === 'observer_ready').revision"
+    )?.toString(), IosXMediaDiagnostics.revision)
+  }
+
+  func testItemDiagnosticsExplainMissingAndUnexpectedVideoFieldsWithoutValues() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      window.__INITIAL_DATA__ = {rest_id:'123',mediaDetails:[
+        {type:'video',video_info:{variants:'PRIVATE_VARIANTS'},media_url_https:'PRIVATE_ADDRESS'},
+        {type:'PRIVATE_TYPE',videoInfo:{variants:[]},auth_token:'PRIVATE_TOKEN'}
+      ]};
+      listeners.DOMContentLoaded();
+      var diagnostics = received.filter(value => value.diagnostic).map(value => value.diagnostic);
+      var items = diagnostics.filter(value => value.event === 'media_item');
+      var variants = diagnostics.filter(value => value.event === 'media_item_variants');
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript("items.map(value => value.mediaType)")?.toArray() as? [String],
+                   ["video", "unknown"])
+    XCTAssertEqual(context.evaluateScript("variants.map(value => value.type)")?.toArray() as? [String],
+                   ["string", "undefined"])
+    XCTAssertEqual(context.evaluateScript(
+      "diagnostics.some(value => value.event === 'media_item_field' && value.name === 'videoInfo' && value.type === 'object')"
+    )?.toBool(), true)
+    XCTAssertEqual(context.evaluateScript(
+      "JSON.stringify(diagnostics).includes('PRIVATE_')"
+    )?.toBool(), false)
+    XCTAssertEqual(context.evaluateScript("received.some(value => value.urls)")?.toBool(), false)
+  }
+
   func testNavigationInterruptionsDoNotAbortMediaExtraction() {
     for (domain, code) in [
       ("WebKitErrorDomain", 102),
@@ -177,6 +220,147 @@ final class IosXSessionTests: XCTestCase {
     ])
   }
 
+  func testEmptyOrInvalidMediaFieldsDoNotHideOtherAttachments() throws {
+    for earlierField in ["[]", "{}", "'invalid'", "[null]"] {
+      let context = try makeMediaContext()
+      context.evaluateScript("""
+        window.__INITIAL_DATA__ = {rest_id:'123', legacy:{
+          extended_entities:{media:\(earlierField)},
+          entities:{media:[{type:'photo', media_url_https:'https://pbs.twimg.com/media/photo.jpg'}]}
+        }, mediaDetails:[{type:'video',video_info:{variants:[
+          {content_type:'video/mp4',url:'https://video.twimg.com/movie.mp4'}
+        ]}}]};
+        listeners.DOMContentLoaded();
+      """)
+      XCTAssertNil(context.exception)
+      XCTAssertEqual(context.evaluateScript(
+        "received.find(value => value.urls).urls"
+      )?.toArray() as? [String], [
+        "https://pbs.twimg.com/media/photo.jpg", "https://video.twimg.com/movie.mp4",
+      ], earlierField)
+    }
+  }
+
+  func testRepeatedMediaRepresentationsKeepAttachmentOrderWithoutDuplicateVideos() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      function movie(url) {return {id_str:'456',video_info:{variants:[
+        {content_type:'video/mp4',url:url}
+      ]}};}
+      var photo = {type:'photo', media_url_https:'https://pbs.twimg.com/media/photo.jpg'};
+      window.__INITIAL_DATA__ = {rest_id:'123', legacy:{
+        extended_entities:{media:[photo,movie('https://video.twimg.com/high.mp4')]},
+        entities:{media:[photo,movie('https://video.twimg.com/low.mp4')]}
+      }};
+      listeners.DOMContentLoaded();
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.urls).urls"
+    )?.toArray() as? [String], [
+      "https://pbs.twimg.com/media/photo.jpg", "https://video.twimg.com/high.mp4",
+    ])
+  }
+
+  func testMatchingTweetWithoutMediaReportsZeroDownloadableAddresses() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      window.__INITIAL_DATA__ = {rest_id:'123',legacy:{entities:{media:[]}}};
+      listeners.DOMContentLoaded();
+    """)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.phase === 'tweet_received').mediaCount"
+    )?.toInt32(), 0)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.phase === 'tweet_received').downloadableCount"
+    )?.toInt32(), 0)
+    XCTAssertEqual(context.evaluateScript("received.some(value => value.urls)")?.toBool(), false)
+  }
+
+  func testCurrentMediaEntitiesExtractMixedAttachmentsWithoutQuotedMedia() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      var tweet = {rest_id:'123',legacy:{entities:{media:[
+        {expanded_url:'https://x.com/user/status/123/photo/1'},
+        {expanded_url:'https://x.com/user/status/123/video/2'}
+      ]}},media_entities2:[
+        {type:'photo',id_str:'a',media_url_https:'https://pbs.twimg.com/media/first.jpg'},
+        {type:'video',id_str:'b',media_url_https:'https://pbs.twimg.com/media/cover.jpg',
+          video_info:{variants:[
+            {content_type:'application/x-mpegURL',url:'https://video.twimg.com/movie.m3u8'},
+            {content_type:'video/mp4',url:'https://video.twimg.com/low.mp4',bitrate:100},
+            {content_type:'video/mp4',url:'https://video.twimg.com/high.mp4',bitrate:900}
+          ]}}
+      ],quoted_status_result:{result:{rest_id:'999',media_entities2:[
+        {type:'photo',media_url_https:'https://pbs.twimg.com/media/quoted.jpg'}
+      ]}}};
+      window.__INITIAL_DATA__ = {rest_id:'123',result:tweet};
+      listeners.DOMContentLoaded();
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.urls).urls"
+    )?.toArray() as? [String], [
+      "https://pbs.twimg.com/media/first.jpg", "https://video.twimg.com/high.mp4",
+    ])
+    XCTAssertEqual(context.evaluateScript(
+      "received.filter(value => value.diagnostic?.event === 'target_matched').length"
+    )?.toInt32(), 1)
+  }
+
+  func testRepeatedScriptScansPreserveBudgetAndProcessChangedContents() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      function scriptText(items) {
+        var payload = {rest_id:'123',media_entities2:items};
+        return 'stream.next(' + JSON.stringify(JSON.stringify(payload)) + ')';
+      }
+      var script = {nodeName:'SCRIPT',textContent:scriptText([])};
+      scripts = [script];
+      for (var i=0;i<50;i++) {
+        mutationCallback([{addedNodes:[script]}]);
+        listeners.DOMContentLoaded();
+      }
+      mutationCallback([{addedNodes:[{nodeName:'SCRIPT',textContent:script.textContent}]}]);
+      script.textContent = scriptText([
+        {type:'photo',media_url_https:'https://pbs.twimg.com/media/later.jpg'}
+      ]);
+      mutationCallback([{addedNodes:[script]}]);
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript(
+      "received.filter(value => value.diagnostic?.event === 'script_received').length"
+    )?.toInt32(), 2)
+    XCTAssertEqual(context.evaluateScript(
+      "received.some(value => value.diagnostic?.event === 'log_limit')"
+    )?.toBool(), false)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.urls).urls"
+    )?.toArray() as? [String], ["https://pbs.twimg.com/media/later.jpg"])
+  }
+
+  func testUnknownItemDiagnosticsShowStructureAndStringLengthWithoutValues() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      window.__INITIAL_DATA__ = {rest_id:'123',legacy:{entities:{media:[
+        {expanded_url:'PRIVATE_URL',new_media_wrapper:{secret:'PRIVATE_VALUE'},
+          'PRIVATE_KEY?token=secret':'PRIVATE_TOKEN'}
+      ]}}};
+      listeners.DOMContentLoaded();
+      var diagnostics = received.filter(value => value.diagnostic).map(value => value.diagnostic);
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript(
+      "diagnostics.some(value => value.event === 'media_item' && value.keys.includes('expanded_url') && value.keys.includes('new_media_wrapper'))"
+    )?.toBool(), true)
+    XCTAssertEqual(context.evaluateScript(
+      "diagnostics.find(value => value.event === 'media_item_child' && value.name === 'expanded_url').length"
+    )?.toInt32(), 11)
+    XCTAssertEqual(context.evaluateScript(
+      "JSON.stringify(diagnostics).includes('PRIVATE_')"
+    )?.toBool(), false)
+  }
+
   func testShareVideoURLLoadsCanonicalPostWithoutTrackingQuery() throws {
     let url = try XCTUnwrap(URL(string:
       "https://x.com/xystjmg/status/2112513926726619548/video/1?s=52"
@@ -224,6 +408,90 @@ final class IosXSessionTests: XCTestCase {
     )?.toArray() as? [String], ["https://video.twimg.com/initial.mp4"])
   }
 
+  func testDiagnosticsTraceResponseAndNestedDecodingWithoutLeakingValues() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET','/');
+      xhr.responseURL = 'https://x.com/i/api/graphql/op/TweetDetail?token=PRIVATE_QUERY';
+      xhr.status = 200;
+      xhr.responseText = JSON.stringify({value:JSON.stringify({
+        rest_id:'123',auth_token:'PRIVATE_COOKIE',text:'PRIVATE_TEXT',
+        mediaDetails:[{video_info:{variants:[
+          {content_type:'application/x-mpegURL',url:'https://video.twimg.com/movie.m3u8'},
+          {content_type:'video/mp4',url:'https://evil.example/private.mp4'},
+          {content_type:'video/mp4',url:'https://video.twimg.com/movie.mp4?sig=PRIVATE_SIGNATURE'}
+        ]}}]
+      })});
+      xhr.loaded();
+      var diagnostics = received.filter(value => value.diagnostic).map(value => value.diagnostic);
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript(
+      "diagnostics.find(value => value.event === 'response_received').path"
+    )?.toString(), "/i/api/graphql/op/TweetDetail")
+    for event in ["json_decoded", "target_matched", "media_field", "attachment_selected"] {
+      XCTAssertEqual(context.evaluateScript(
+        "diagnostics.some(value => value.event === '\(event)')"
+      )?.toBool(), true, event)
+    }
+    XCTAssertEqual(context.evaluateScript(
+      "diagnostics.some(value => value.stage === 'nested_string' && value.depth > 0)"
+    )?.toBool(), true)
+    XCTAssertEqual(context.evaluateScript(
+      "diagnostics.some(value => value.reason === 'not_mp4') && diagnostics.some(value => value.reason === 'untrusted_host')"
+    )?.toBool(), true)
+    XCTAssertEqual(context.evaluateScript(
+      "JSON.stringify(diagnostics).includes('PRIVATE_')"
+    )?.toBool(), false)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.urls).urls[0]"
+    )?.toString(), "https://video.twimg.com/movie.mp4?sig=PRIVATE_SIGNATURE")
+  }
+
+  func testMalformedJsonLogsOnlyBoundedStructurePreview() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET','/');
+      xhr.responseURL = 'https://x.com/i/api/graphql/op/TweetDetail';
+      xhr.responseText = '{"auth_token":"PRIVATE_COOKIE", "data":' + 'x'.repeat(500);
+      xhr.loaded();
+      var failure = received.find(value => value.diagnostic?.event === 'json_failed').diagnostic;
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript("failure.reason")?.toString(), "invalid_json")
+    XCTAssertLessThanOrEqual(context.evaluateScript("failure.preview.length")?.toInt32() ?? 999, 160)
+    XCTAssertEqual(context.evaluateScript(
+      "JSON.stringify(failure).includes('PRIVATE_COOKIE')"
+    )?.toBool(), false)
+  }
+
+  func testDiagnosticLimitDoesNotPreventLaterMediaExtraction() throws {
+    let context = try makeMediaContext()
+    context.evaluateScript("""
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET','/');
+      xhr.responseURL = 'https://x.com/i/api/graphql/op/TweetDetail';
+      xhr.responseText = 'invalid json';
+      for (var i = 0; i < 200; i++) xhr.loaded();
+      xhr.responseText = JSON.stringify({rest_id:'123',mediaDetails:[
+        {type:'photo',media_url_https:'https://pbs.twimg.com/media/photo.jpg'}
+      ]});
+      xhr.loaded();
+    """)
+    XCTAssertNil(context.exception)
+    XCTAssertEqual(context.evaluateScript(
+      "received.filter(value => value.diagnostic).length"
+    )?.toInt32(), 161)
+    XCTAssertEqual(context.evaluateScript(
+      "received.filter(value => value.diagnostic?.event === 'log_limit').length"
+    )?.toInt32(), 1)
+    XCTAssertEqual(context.evaluateScript(
+      "received.find(value => value.urls).urls[0]"
+    )?.toString(), "https://pbs.twimg.com/media/photo.jpg")
+  }
+
   private func makeMediaContext() throws -> JSContext {
     let context = try XCTUnwrap(JSContext())
     context.evaluateScript("""
@@ -241,7 +509,7 @@ final class IosXSessionTests: XCTestCase {
         if (!match) throw new Error('invalid');
         this.protocol = match[1] + ':';
         this.hostname = match[2];
-        this.pathname = match[3];
+        this.pathname = match[3].split(/[?#]/)[0];
       }
       function XMLHttpRequest() {}
       XMLHttpRequest.prototype.addEventListener = function(_, fn) {this.loaded = fn;};
