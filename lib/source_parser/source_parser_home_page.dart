@@ -1686,6 +1686,7 @@ class _SourceParserHomePageState extends State<SourceParserHomePage>
       records: controller.history,
       onOpenFolder: _handleOpenHistoryFolder,
       onConvertToMp4: _handleConvertHistoryToMp4,
+      onConvertToGif: _handleConvertHistoryToGif,
       onClear: controller.clearHistory,
       canConvertToMp4: !Platform.isIOS,
       onRemove: _handleRemoveHistory,
@@ -1813,6 +1814,20 @@ class _SourceParserHomePageState extends State<SourceParserHomePage>
 
     final task = _mediaConversionController!.enqueueM3u8ToMp4(record);
     _showPageToast('已加入转换队列：${task.outputFileName}');
+  }
+
+  void _handleConvertHistoryToGif(DownloadHistoryRecord record) {
+    if (_downloadToolStatus.externalCommandBlocked) {
+      _showPageToast('当前环境禁止执行 ffmpeg，暂时无法转 GIF');
+      return;
+    }
+    if (!_downloadToolStatus.ffmpegAvailable) {
+      _showPageToast('未检测到 ffmpeg，无法转 GIF');
+      return;
+    }
+
+    final task = _mediaConversionController!.enqueueMp4ToGif(record);
+    _showPageToast('已加入 GIF 转换队列：${task.outputFileName}');
   }
 
   Future<void> _handleOpenConvertedFolder(MediaConversionTask task) async {

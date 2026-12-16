@@ -13,8 +13,12 @@ void main() {
   test(
     'authenticated X media uses native session and rejects other hosts',
     () async {
+      final requestedHosts = <String>[];
       final parser = SourceParserService(
         useNativeDownloads: true,
+        xPublicVideoResolver: XPublicVideoResolver(
+          tokenGenerator: (_) async => 'token',
+        ),
         xSessionResolver: (page) async {
           expect(page.path, '/demo/status/123');
           return [
@@ -24,10 +28,18 @@ void main() {
             'http://video.twimg.com/insecure.mp4',
           ];
         },
-        client: MockClient((_) async => fail('Must use authenticated session')),
+        client: MockClient((request) async {
+          requestedHosts.add(request.url.host);
+          return http.Response('{}', 403);
+        }),
       );
       addTearDown(parser.dispose);
       final result = await parser.parse('https://x.com/demo/status/123');
+      expect(requestedHosts, [
+        'cdn.syndication.twimg.com',
+        'api.fxtwitter.com',
+        'api.vxtwitter.com',
+      ]);
       expect(result.resources.single.url, 'https://video.twimg.com/clip.mp4');
       expect(result.resources.single.requiresYtDlp, isFalse);
     },
@@ -45,7 +57,11 @@ void main() {
       () async {
         final parser = SourceParserService(
           useNativeDownloads: true,
+          xPublicVideoResolver: XPublicVideoResolver(
+            tokenGenerator: (_) async => 'token',
+          ),
           xSessionResolver: (_) async => throw entry.key,
+          client: MockClient((_) async => http.Response('{}', 403)),
         );
         addTearDown(parser.dispose);
         await expectLater(

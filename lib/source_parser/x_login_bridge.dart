@@ -39,12 +39,26 @@ class XLoginBridge {
     await _channel.invokeMethod<void>('configureProxy', spec);
   }
 
-  static Future<List<String>?> resolveIosVideo(Uri page) async {
-    if (!Platform.isIOS || await isAuthenticated() != true) return null;
-    return await _channel.invokeListMethod<String>(
-      'resolveVideo',
-      page.toString(),
+  static Future<List<String>?> resolveIosVideo(Uri page) =>
+      resolveSessionMedia(page);
+
+  /// 使用已登录的原生 WebView 会话解析 X 帖子媒体（支持 iOS 与 macOS）。
+  /// 未登录或当前平台不支持时返回 `null`，由上层决定是否继续降级。
+  static Future<List<String>?> resolveSessionMedia(Uri page) async {
+    if (!(Platform.isIOS || Platform.isMacOS)) return null;
+    final authenticated = await isAuthenticated().timeout(
+      const Duration(milliseconds: 500),
+      onTimeout: () => null,
     );
+    if (authenticated != true) return null;
+    try {
+      return await _channel.invokeListMethod<String>(
+        'resolveVideo',
+        page.toString(),
+      );
+    } on MissingPluginException {
+      return null;
+    }
   }
 
   static Future<String> publicMediaToken(String statusId) async {

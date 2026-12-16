@@ -251,6 +251,7 @@ class DownloadHistoryPanel extends StatelessWidget {
     required this.records,
     required this.onOpenFolder,
     required this.onConvertToMp4,
+    this.onConvertToGif,
     required this.onClear,
     this.canConvertToMp4 = true,
     this.onRemove,
@@ -261,6 +262,7 @@ class DownloadHistoryPanel extends StatelessWidget {
   final ValueChanged<DownloadHistoryRecord>? onOpen;
   final ValueChanged<DownloadHistoryRecord> onOpenFolder;
   final ValueChanged<DownloadHistoryRecord> onConvertToMp4;
+  final ValueChanged<DownloadHistoryRecord>? onConvertToGif;
   final VoidCallback onClear;
   final bool canConvertToMp4;
   final ValueChanged<DownloadHistoryRecord>? onRemove;
@@ -303,6 +305,10 @@ class DownloadHistoryPanel extends StatelessWidget {
                 onConvertToMp4: canConvertToMp4 && record.isM3u8
                     ? () => onConvertToMp4(record)
                     : null,
+                onConvertToGif:
+                    canConvertToMp4 && onConvertToGif != null && record.isMp4
+                    ? () => onConvertToGif!(record)
+                    : null,
               ),
               if (record != records.last) const Divider(height: 14),
             ],
@@ -318,6 +324,7 @@ class _DownloadHistoryTile extends StatelessWidget {
     required this.record,
     required this.onOpenFolder,
     this.onConvertToMp4,
+    this.onConvertToGif,
     this.onRemove,
     this.onOpen,
   });
@@ -326,6 +333,7 @@ class _DownloadHistoryTile extends StatelessWidget {
   final VoidCallback? onOpen;
   final VoidCallback onOpenFolder;
   final VoidCallback? onConvertToMp4;
+  final VoidCallback? onConvertToGif;
   final VoidCallback? onRemove;
 
   @override
@@ -352,6 +360,13 @@ class _DownloadHistoryTile extends StatelessWidget {
             icon: const Icon(Icons.movie_creation_outlined),
           ),
         if (onConvertToMp4 != null) const SizedBox(width: 4),
+        if (onConvertToGif != null)
+          IconButton(
+            onPressed: onConvertToGif,
+            tooltip: record.isTwitterGif ? '将 Twitter 动图转为真 GIF' : '转真 GIF',
+            icon: const Icon(Icons.gif_box_outlined),
+          ),
+        if (onConvertToGif != null) const SizedBox(width: 4),
         IconButton(
           onPressed: onOpenFolder,
           tooltip: _exportTooltip,

@@ -11,6 +11,8 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart' show VideoId;
 import 'source_resource.dart';
 import 'ios/x_public_video_resolver.dart';
 import 'ios/ios_x_video_resolver.dart';
+import 'x_fallback_resolver.dart';
+import 'x_third_party_api_resolver.dart';
 
 part 'source_platform_detector.dart';
 part 'source_common_resource_extractor.dart';
@@ -24,13 +26,22 @@ class SourceParserService {
     bool? ownClient,
     bool? useNativeDownloads,
     XPublicVideoResolver? xPublicVideoResolver,
+    XThirdPartyApiResolver? xFxTwitterResolver,
+    XThirdPartyApiResolver? xVxTwitterResolver,
     Future<List<String>?> Function(Uri)? xSessionResolver,
   }) : _client = client ?? http.Client(),
        _ownsClient = ownClient ?? (client == null),
        _useNativeDownloads = useNativeDownloads ?? Platform.isIOS,
-       _xPublicResolver = xPublicVideoResolver ?? XPublicVideoResolver(),
+       _xFallbackResolver = XFallbackResolver(
+         publicResolver: xPublicVideoResolver ?? XPublicVideoResolver(),
+         fxTwitterResolver: xFxTwitterResolver,
+         vxTwitterResolver: xVxTwitterResolver,
+         sessionResolver: xSessionResolver,
+       ),
        _iosXVideoResolver = IosXVideoResolver(
          publicResolver: xPublicVideoResolver ?? XPublicVideoResolver(),
+         fxTwitterResolver: xFxTwitterResolver,
+         vxTwitterResolver: xVxTwitterResolver,
          sessionResolver: xSessionResolver,
        );
 
@@ -38,7 +49,7 @@ class SourceParserService {
   bool _ownsClient;
   final bool _useNativeDownloads;
   final IosXVideoResolver _iosXVideoResolver;
-  final XPublicVideoResolver _xPublicResolver;
+  final XFallbackResolver _xFallbackResolver;
 
   void replaceHttpClient(http.Client newClient) {
     if (_ownsClient) {

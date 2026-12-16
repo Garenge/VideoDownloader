@@ -4,11 +4,11 @@ extension _XPlatformParsing on SourceParserService {
   Future<List<SourceResource>> _extractXPlatformResources(Uri pageUri) async {
     if (_normalizedXStatusUri(pageUri) == null) return const [];
     try {
-      return await _xPublicResolver.resolve(_client, pageUri);
+      return await _xFallbackResolver.resolve(_client, pageUri);
     } on Object catch (error) {
       debugPrint(
         'lib/source_parser/source_x_parser.dart#_extractXPlatformResources: '
-        '公开媒体解析失败，保留视频任务回退：$error',
+        'X 多源解析链均失败，保留 yt-dlp 视频任务回退：$error',
       );
       return _extractXResources(pageUri);
     }

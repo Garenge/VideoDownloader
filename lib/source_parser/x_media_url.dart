@@ -21,13 +21,30 @@ SourceResourceType? xMediaType(String value) {
   return null;
 }
 
+bool isTwitterGifUrl(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.scheme != 'https' || uri.userInfo.isNotEmpty) {
+    return false;
+  }
+  final isVideoHost =
+      uri.host == 'video.twimg.com' || uri.host.endsWith('.video.twimg.com');
+  if (!isVideoHost) {
+    return false;
+  }
+  final lowerPath = uri.path.toLowerCase();
+  return lowerPath.endsWith('.mp4') &&
+      (lowerPath.contains('tweet_video') || lowerPath.contains('animated_gif'));
+}
+
 String originalXImageUrl(String value) {
   final uri = Uri.parse(value);
   final query = Map<String, String>.of(uri.queryParameters);
   final format = query.remove('format');
-  final path = format != null && !uri.path.split('/').last.contains('.')
-      ? '${uri.path}.$format'
-      : uri.path;
+  // 兼容 vxtwitter 等接口可能返回的 `.jpg:orig` / `.png:large` 形式后缀。
+  final cleanedPath = uri.path.replaceFirst(RegExp(r':[a-zA-Z0-9_]+$'), '');
+  final path = format != null && !cleanedPath.split('/').last.contains('.')
+      ? '$cleanedPath.$format'
+      : cleanedPath;
   return uri
       .replace(path: path, queryParameters: {...query, 'name': 'orig'})
       .toString();

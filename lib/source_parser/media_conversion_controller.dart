@@ -23,15 +23,27 @@ enum MediaConversionStatus {
   final String displayName;
 }
 
+enum MediaConversionFormat {
+  mp4('MP4', '.mp4'),
+  gif('GIF', '.gif');
+
+  const MediaConversionFormat(this.displayName, this.extension);
+
+  final String displayName;
+  final String extension;
+}
+
 class MediaConversionTask {
   MediaConversionTask({
     required this.id,
     required this.inputRecord,
     required this.outputFileName,
+    this.targetFormat = MediaConversionFormat.mp4,
   });
 
   final String id;
   final DownloadHistoryRecord inputRecord;
+  final MediaConversionFormat targetFormat;
   String outputFileName;
 
   MediaConversionStatus status = MediaConversionStatus.pending;
@@ -94,7 +106,28 @@ class MediaConversionController extends ChangeNotifier {
     final task = MediaConversionTask(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       inputRecord: record,
-      outputFileName: _outputFileNameFor(record.fileName),
+      outputFileName: _outputFileNameFor(
+        record.fileName,
+        MediaConversionFormat.mp4,
+      ),
+      targetFormat: MediaConversionFormat.mp4,
+    );
+    _tasks.insert(0, task);
+    notifyListeners();
+    unawaited(_runNext());
+    return task;
+  }
+
+  /// 将本地 MP4（含 Twitter `tweet_video` 动图）通过 ffmpeg 调色板滤镜转为真 GIF。
+  MediaConversionTask enqueueMp4ToGif(DownloadHistoryRecord record) {
+    final task = MediaConversionTask(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      inputRecord: record,
+      outputFileName: _outputFileNameFor(
+        record.fileName,
+        MediaConversionFormat.gif,
+      ),
+      targetFormat: MediaConversionFormat.gif,
     );
     _tasks.insert(0, task);
     notifyListeners();
@@ -128,7 +161,10 @@ class MediaConversionController extends ChangeNotifier {
     task.failureSummary = null;
     task.statusDetail = null;
     task.activeStartedAt = null;
-    task.outputFileName = _outputFileNameFor(task.inputRecord.fileName);
+    task.outputFileName = _outputFileNameFor(
+      task.inputRecord.fileName,
+      task.targetFormat,
+    );
     task.clearLogs();
     task.addLog(
       'lib/source_parser/media_conversion_controller.dart#retry: 用户触发重试',
@@ -185,8 +221,13 @@ class MediaConversionController extends ChangeNotifier {
           '待转换文件不存在：${pathLogLabel(task.inputRecord.filePath)}',
         );
       }
-      if (!task.inputRecord.isM3u8) {
+      if (task.targetFormat == MediaConversionFormat.mp4 &&
+          !task.inputRecord.isM3u8) {
         throw const DownloadException('当前仅支持 m3u8 转 MP4');
+      }
+      if (task.targetFormat == MediaConversionFormat.gif &&
+          !task.inputRecord.isMp4) {
+        throw const DownloadException('当前仅支持 MP4 / Twitter 动图转 GIF');
       }
 
       final outputDirectory = inputFile.parent;
@@ -199,6 +240,7 @@ class MediaConversionController extends ChangeNotifier {
       final process = await _startFfmpegProcess(
         inputFile.path,
         outputFile.path,
+        task.targetFormat,
       );
       _activeProcess = process;
       if (_cancelRequestedTaskIds.contains(task.id)) {
@@ -269,9 +311,10 @@ class MediaConversionController extends ChangeNotifier {
   Future<Process> _startFfmpegProcess(
     String inputFilePath,
     String outputFilePath,
+    MediaConversionFormat targetFormat,
   ) async {
-    try {
-      return await _processStarter('ffmpeg', [
+    final arguments = switch (targetFormat) {
+      MediaConversionFormat.mp4 => [
         '-y',
         '-allowed_extensions',
         'ALL',
@@ -289,7 +332,21 @@ class MediaConversionController extends ChangeNotifier {
         'pipe:1',
         '-nostats',
         outputFilePath,
-      ]);
+      ],
+      MediaConversionFormat.gif => [
+        '-y',
+        '-i',
+        inputFilePath,
+        '-vf',
+        'fps=15,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse',
+        '-progress',
+        'pipe:1',
+        '-nostats',
+        outputFilePath,
+      ],
+    };
+    try {
+      return await _processStarter('ffmpeg', arguments);
     } on ProcessException catch (error) {
       final detail = error.message;
       if (detail.contains('Operation not permitted')) {
@@ -465,12 +522,15 @@ class MediaConversionController extends ChangeNotifier {
     return null;
   }
 
-  static String _outputFileNameFor(String inputFileName) {
+  static String _outputFileNameFor(
+    String inputFileName,
+    MediaConversionFormat format,
+  ) {
     final dotIndex = inputFileName.lastIndexOf('.');
     final baseName = dotIndex <= 0
         ? inputFileName
         : inputFileName.substring(0, dotIndex);
-    return '$baseName.mp4';
+    return '$baseName${format.extension}';
   }
 
   static Future<File> _uniqueFile(Directory directory, String fileName) async {

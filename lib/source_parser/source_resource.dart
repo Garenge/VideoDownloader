@@ -118,10 +118,23 @@ class SourceResource {
         loweredUrl.contains('.m3u8');
   }
 
+  bool get isTwitterGif {
+    if (platform != SourcePlatform.x || type != SourceResourceType.video) {
+      return false;
+    }
+    final loweredUrl = url.toLowerCase();
+    return loweredUrl.contains('tweet_video') ||
+        loweredUrl.contains('animated_gif') ||
+        sizeHint.contains('动图');
+  }
+
   bool get requiresFfmpegPostProcess => likelyHlsManifest || isDashManifest;
 
   List<String> get workflowHints {
     final hints = <String>[];
+    if (isTwitterGif) {
+      hints.add('Twitter 动图 (可转 GIF)');
+    }
     if (likelyHlsManifest) {
       hints.add('HLS 播放列表');
     }

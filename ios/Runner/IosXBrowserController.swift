@@ -14,6 +14,7 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
   private let target: URL
   private var receivedTweet = false
   private var receivedMedia = false
+  private var hasMediaGate = false
   private var pageLoaded = false
   private var loadStartedAt = Date()
   private var lastMediaStage = "idle"
@@ -86,6 +87,7 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
     loadStartedAt = Date()
     receivedTweet = false
     receivedMedia = false
+    hasMediaGate = false
     pageLoaded = false
     scriptReady = false
     diagnosticMessages = 0
@@ -108,6 +110,7 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
           message: self.mediaFailureMessage(),
           details: [
             "receivedTweet": self.receivedTweet, "receivedMedia": self.receivedMedia,
+            "hasMediaGate": self.hasMediaGate,
             "pageLoaded": self.pageLoaded,
             "lastStage": self.lastMediaStage,
             "scriptReady": self.scriptReady, "diagnosticMessages": self.diagnosticMessages,
@@ -125,6 +128,9 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
   }
 
   private func mediaFailureMessage() -> String {
+    if hasMediaGate {
+      return "检测到该帖子可能存在年龄限制或敏感内容遮挡，未能提取可下载的图片或 MP4。"
+    }
     if receivedMedia {
       return "已收到目标帖子的媒体条目，但未提取到可下载的图片或 MP4 地址，将尝试公开接口。"
     }
@@ -208,6 +214,11 @@ final class IosXBrowserController: UIViewController, WKNavigationDelegate,
       message.text = receivedMedia
         ? "已收到媒体条目，正在检查可下载的图片和 MP4 地址…"
         : "已匹配到帖子，正在等待完整的图片和视频数据…"
+    } else if phase == "dom_media_found" {
+      message.text = "已从目标推文页面提取到图片和视频地址…"
+    } else if phase == "media_gate" {
+      hasMediaGate = true
+      message.text = "检测到帖子可能存在年龄限制或敏感内容遮挡，请在下方确认查看。"
     }
   }
 

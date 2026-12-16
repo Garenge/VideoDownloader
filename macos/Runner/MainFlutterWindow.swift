@@ -127,11 +127,61 @@ class MainFlutterWindow: NSWindow {
         self.xLoginController.accountStatus { result($0) }
       case "logout":
         self.xLoginController.logout { result(nil) }
+      case "resolveVideo":
+        guard let value = call.arguments as? String,
+          let url = URL(string: value),
+          url.scheme == "https",
+          let host = url.host,
+          Self.isXDomain(host),
+          let statusID = Self.xStatusID(url),
+          let canonicalURL = Self.xPostURL(url, statusID: statusID)
+        else {
+          result(FlutterError(code: "invalid_url", message: "X 帖子链接无效", details: nil))
+          return
+        }
+        self.xLoginController.isAuthenticated { [weak self] authenticated in
+          guard let self else { return }
+          guard authenticated else {
+            result(
+              FlutterError(
+                code: "login_required",
+                message: "请先通过右上角账号入口登录 X",
+                details: nil
+              )
+            )
+            return
+          }
+          self.xLoginController.resolveVideo(url: canonicalURL, statusID: statusID) { value in
+            result(value)
+          }
+        }
       default:
         result(FlutterMethodNotImplemented)
       }
     }
 
     super.awakeFromNib()
+  }
+
+  private static func isXDomain(_ value: String) -> Bool {
+    let domain = value.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    return domain == "x.com" || domain.hasSuffix(".x.com")
+      || domain == "twitter.com" || domain.hasSuffix(".twitter.com")
+  }
+
+  private static func xStatusID(_ url: URL) -> String? {
+    let parts = url.pathComponents
+    guard let index = parts.firstIndex(of: "status"), parts.indices.contains(index + 1) else {
+      return nil
+    }
+    let id = parts[index + 1]
+    return !id.isEmpty && id.count <= 25 && id.allSatisfy({ $0.isASCII && $0.isNumber }) ? id : nil
+  }
+
+  private static func xPostURL(_ url: URL, statusID: String) -> URL? {
+    let parts = url.pathComponents
+    guard let index = parts.firstIndex(of: "status") else { return nil }
+    let path = parts.prefix(index + 1).dropFirst().joined(separator: "/")
+    return URL(string: "https://x.com/\(path)/\(statusID)")
   }
 }

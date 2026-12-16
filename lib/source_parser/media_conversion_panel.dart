@@ -44,7 +44,7 @@ class MediaConversionPanel extends StatelessWidget {
             const SizedBox(height: 10),
             if (tasks.isEmpty)
               Text(
-                '从下载历史里的 m3u8 条目发起转 MP4，任务会在这里排队执行。',
+                '从下载历史里的 m3u8 条目发起转 MP4，或将 MP4 / Twitter 动图转为真 GIF，任务会在这里排队执行。',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),

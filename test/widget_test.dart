@@ -23,7 +23,11 @@ void main() {
   ) async {
     final parser = SourceParserService(
       useNativeDownloads: true,
+      xPublicVideoResolver: XPublicVideoResolver(
+        tokenGenerator: (_) async => 'token',
+      ),
       xSessionResolver: (_) async => throw TimeoutException('network'),
+      client: MockClient((_) async => http.Response('{}', 403)),
     );
     addTearDown(parser.dispose);
     await tester.pumpWidget(
@@ -474,6 +478,7 @@ Future<void> _pumpParsedHomePage(
           tokenGenerator: (_) async =>
               throw const SourceParserException('公开接口不可用，验证视频任务回退'),
         ),
+    xSessionResolver: (_) async => null,
     client: MockClient((request) async {
       if (_looksLikeThumbnailRequest(request.url)) {
         return http.Response.bytes(

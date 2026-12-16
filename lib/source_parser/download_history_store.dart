@@ -36,6 +36,14 @@ class DownloadHistoryRecord {
 
   bool get isM3u8 => fileExtension == 'm3u8';
 
+  bool get isMp4 => fileExtension == 'mp4';
+
+  bool get isTwitterGif {
+    if (!isMp4) return false;
+    final lower = sourceUrl.toLowerCase();
+    return lower.contains('tweet_video') || lower.contains('animated_gif');
+  }
+
   Map<String, Object?> toJson() {
     return {
       'fileName': fileName,

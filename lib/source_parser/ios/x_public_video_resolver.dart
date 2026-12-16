@@ -25,6 +25,8 @@ class XPublicVideoResolver {
   final Future<String> Function(String) _tokenGenerator;
   final Duration _requestTimeout;
 
+  Duration get requestTimeout => _requestTimeout;
+
   Future<List<SourceResource>> resolve(http.Client client, Uri page) async {
     final match = RegExp(r'/status/(\d+)').firstMatch(page.path);
     if (match == null) {
@@ -110,14 +112,21 @@ class XPublicVideoResolver {
     SourceResourceType type,
     String id,
     int index,
-  ) => SourceResource(
-    title: 'X ${type.displayName}：$id · $index',
-    url: url,
-    type: type,
-    platform: SourcePlatform.x,
-    host: Uri.parse(url).host,
-    sizeHint: 'X 公开${type.displayName} · 应用内下载',
-  );
+  ) {
+    final isGif = type == SourceResourceType.video && isTwitterGifUrl(url);
+    final label = isGif ? '动图' : type.displayName;
+    final sizeHint = isGif
+        ? 'X 公开动图 (MP4) · 可转真 GIF'
+        : 'X 公开${type.displayName} · 应用内下载';
+    return SourceResource(
+      title: 'X $label：$id · $index',
+      url: url,
+      type: type,
+      platform: SourcePlatform.x,
+      host: Uri.parse(url).host,
+      sizeHint: sizeHint,
+    );
+  }
 
   bool _isMp4(Map item) {
     return item['content_type'] == 'video/mp4' &&
